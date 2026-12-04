@@ -1,0 +1,13 @@
+# Competition submission metadata.
+# model_api must be one of the official google-cloud/<id> models listed on the
+# competition's Sponsored Models page. Update before Stage 2 submission.
+name: ple-harness
+model_api: google-cloud/claude-opus-5-5
+install: >-
+  uv venv --python 3.12 /opt/harness/venv
+  && uv pip install --python /opt/harness/venv/bin/python -r {src}/requirements.txt
+serve: /opt/harness/venv/bin/python {src}/serve.py
+env:
+  LOG_LEVEL: info
+  MAX_OUTPUT_TOKENS: "32000"
+  COMPACT_AT_TOKENS: "150000"
