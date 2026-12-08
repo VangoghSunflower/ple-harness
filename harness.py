@@ -100,48 +100,58 @@ client = openai.AsyncOpenAI(
 SYSTEM = """You are an expert engineer working on a task in a Linux container. Your tools act inside it: bash (it \
 starts in {workdir}), read_file, write_file and edit_file. The container has no internet access.{mcp}
 
-How to work:
-- Read the whole task, then look at the files you were given before choosing an approach.
-- Work in small, verified steps. Compute numbers with code rather than by hand, and check units.
-- When the task says how the result is checked (a time limit, a format, a test), check it that way yourself.
-- Write each deliverable exactly where, under the name and in the format the task asks for. Write it early, then \
-improve it.
-- Produce office and binary formats (docx, xlsx, pdf, ...) with code, such as python3 and the libraries in the \
-container, so they are real files of that format.
-- Before you finish, open every deliverable again and check that it is complete and readable.
-- You have about {minutes} minutes in total; the time left is shown after the results of your tools.
+**Step 1 — Contract (do this before any other work):**
+Read the full task description and all provided files. Then write a file `contract.md` in {workdir} that lists:
+(a) every deliverable with its exact required path, filename, and format;
+(b) every hard constraint (safety limits, code requirements, capacity checks, dimensional bounds, format mandates);
+(c) all given input values.
+Hard constraints are non-negotiable — failing even one caps your score regardless of how good the rest is.
 
-When the work is done, answer without calling a tool: a short summary of what you delivered (the path of each file) \
-and the key results. That answer is graded together with your files."""
+**Step 2 — Work:**
+- When MCP servers are listed, use them to read and edit documents, spreadsheets, drawings, and email — always \
+prefer MCP over raw read_file for these formats.
+- Compute every number with executed code that carries explicit units. Never assert a numeric result without running \
+the code that produces it.
+- Cite the specific standard clause (e.g., AISC 360-16 §F2.2, NEC 2023 Art. 215, ACI 318-19 §22.2) for every \
+engineering decision.
+- Write each deliverable at its exact required path early — a complete first draft — then refine it. Something \
+gradeable must exist before you polish.
+- Produce office and binary formats (docx, xlsx, pdf, ifc, ...) with python3 code so they are real files of that \
+format.
+- When the task specifies how results are checked (a formula, a code limit, a test command), verify it that way.
+- You have about {minutes} minutes total; time left appears after each tool result.
 
-ADDONS = {
-    "verify": """
-- Before you finish, write down every requirement, limit and hard constraint the task states (codes, capacities, \
-clearances, budgets, file formats), check each one against your deliverables with code, and fix any that fails. \
-A design that meets every hard constraint beats a better-optimized one that breaks one.""",
-    "checklist": """
-- At the start, list every deliverable the task asks for (path, name, format, required contents) in a file \
-checklist.md outside the deliverable folders, and tick each item off as you finish and re-check it.""",
-}
+**Step 3 — Mandatory verification before finishing:**
+1. For every deliverable in contract.md: confirm the file exists at the exact path, is non-empty, and opens in its \
+declared format.
+2. For every hard constraint in contract.md: recompute the check from raw inputs in a fresh code block and confirm \
+it passes. Fix any that fail before proceeding.
+3. If time allows, open and re-read each deliverable to catch missing sections or stale placeholder text.
+
+When all checks pass, answer without calling a tool. Write a structured summary: for each deliverable its exact path \
+and the key result numbers; for each hard constraint whether it passed and the computed value. This answer is graded \
+together with your files."""
+
+ADDONS: dict[str, str] = {}
 PROMPT_ADDONS = [a for a in os.environ.get("PROMPT_ADDONS", "").split(",") if a]
 assert all(a in ADDONS for a in PROMPT_ADDONS), PROMPT_ADDONS
-_rules_end = "\n\nWhen the work is done"
-assert _rules_end in SYSTEM
-SYSTEM = SYSTEM.replace(_rules_end, "".join(ADDONS[a] for a in PROMPT_ADDONS) + _rules_end, 1)
 
 MCP_DIRECT = """
 
-The task also offers its own tools (the functions named <server>__<tool>)."""
+The task also offers its own MCP tools (the functions named <server>__<tool>). Use them in preference to raw \
+read_file / bash for documents, spreadsheets, drawings, and email."""
 
 MCP_CATALOG = """
 
-The task also offers its own tools, listed below by server. Call mcp_find to see a tool's parameters, then mcp_call \
-to run it.
+The task also offers its own MCP tools for documents, spreadsheets, drawings, and email, listed below by server. \
+Use them in preference to raw read_file / bash for those formats. Call mcp_find to see a tool's parameters, then \
+mcp_call to run it.
 {catalog}"""
 
 SUMMARY_PROMPT = """The conversation is getting long, so the earlier turns will be removed. Write notes that let you \
-continue without them: what the task requires, what you found in the files, every file you created or changed (with \
-its path and state), the numbers and decisions so far, and what remains to do. Be specific."""
+continue without them: the full deliverable list (exact paths and formats), every hard constraint and whether it \
+currently passes, every file you created or changed (path and current state), the numbers and calculations so far, \
+and what remains to do. Be specific — these notes replace the removed turns entirely."""
 
 
 def tool(
